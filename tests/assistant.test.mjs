@@ -65,6 +65,9 @@ test('capture API validates, deduplicates, protects evidence and exports device 
     form.append('files', new Blob([new Uint8Array(bytes)], {type:'image/jpeg'}));
     return fetch(url + '/captures', {method:'POST', headers:{'X-Capture-Key':key}, body:form});
   };
+  const invalid = await fetch(url + '/captures', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ meta: JSON.stringify(meta) }) });
+  assert.equal(invalid.status, 415);
   assert.equal((await post(meta, [1,2,3])).status, 400);
   assert.equal((await post({...meta,caseId:8})).status, 409);
   assert.equal((await post(meta)).status, 200);

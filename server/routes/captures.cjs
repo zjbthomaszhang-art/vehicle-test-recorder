@@ -26,6 +26,7 @@ const isTime = ms => Number.isSafeInteger(ms) && ms >= 946684800000 && ms < 4102
 const isUuid = id => typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id);
 
 router.post('/', (req, res, next) => {
+    if (!req.is('multipart/form-data')) return res.sendStatus(415);
     upload(req, res, error => error ? res.status(400).json({ error: '附件数量或大小超限' }) : next());
 }, async (req, res) => {
     let m;
@@ -35,7 +36,7 @@ router.post('/', (req, res, next) => {
         !(Number.isSafeInteger(m.sessionId) || isUuid(m.clientSessionId)) ||
         typeof m.description !== 'string' || !m.description.trim() || m.description.length > 4000 ||
         !isTime(m.mark) || ![m.startTime, m.carExecTime, m.appFeedbackTime].every(t => t == null || isTime(t)) ||
-        !Array.isArray(m.files) || m.files.length !== req.files.length ||
+        !Array.isArray(m.files) || !Array.isArray(req.files) || m.files.length !== req.files.length ||
         m.files.some((f, i) => !isTime(f?.at) || !validMedia(req.files[i], f.kind) ||
             (f.kind === 'audio' && !isTime(f.end))) ||
         m.files.filter(f => f.kind === 'audio').length > 1 || m.files.filter(f => f.kind === 'photo').length > 4) {
