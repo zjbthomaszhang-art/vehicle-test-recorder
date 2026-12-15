@@ -6,15 +6,27 @@ export function uuid() {
   });
 }
 
-export function findVin(text) {
-  for (const line of text.toUpperCase().split(/[\r\n]/)) {
-    const raw = line.replace(/^\s*VIN\s*[:：#-]?\s*/, '');
-    for (const value of [raw, raw.replace(/[\s-]/g, '')]) {
-      const match = value.match(/(?:^|[^A-Z0-9])([A-HJ-NPR-Z0-9]{17})(?![A-Z0-9])/);
-      if (match) return match[1];
+// Scanner candidates must have a numeric serial suffix. This is a format
+// filter, not proof of authenticity or a check-digit verification.
+export function isVinCandidate(value) {
+  return /^[A-HJ-NPR-Z0-9]{13}\d{4}$/.test(value) && /[A-Z]/.test(value);
+}
+
+export function vinCandidates(texts) {
+  const matches = new Set();
+  for (const text of texts) {
+    for (const line of text.toUpperCase().split(/[\r\n]/)) {
+      const raw = line.replace(/^\s*VIN\s*[:：#-]?\s*/, '');
+      for (const word of raw.split(/[^A-Z0-9]+/)) {
+        if (isVinCandidate(word)) matches.add(word);
+      }
+      // Join separated characters only on a standalone VIN line. Do not
+      // synthesize candidates from arbitrary neighboring words or lines.
+      const joined = raw.replace(/[\s-]/g, '');
+      if (isVinCandidate(joined)) matches.add(joined);
     }
   }
-  return '';
+  return [...matches];
 }
 
 export const commands = [

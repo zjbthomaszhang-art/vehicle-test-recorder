@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { beijing, commands, findVin, parseCommand } from '../src/utils/assistant.js';
+import { beijing, commands, vinCandidates, isVinCandidate, parseCommand } from '../src/utils/assistant.js';
 
 const require = createRequire(import.meta.url);
 const express = require('express');
@@ -11,11 +11,38 @@ const Excel = require('exceljs');
 
 test('VIN supports printed labels and barcodes without truncating ambiguous text', () => {
   const vin = 'LSVAB4187R1234567';
-  assert.equal(findVin('VIN: lsvab4187r 1234567'), vin);
-  assert.equal(findVin('https://example.com/?vin=' + vin), vin);
-  for (const invalid of [vin + '8', vin.slice(1), vin.replace('1','I'), vin.replace('R','Q'), vin.replace('B','O')]) {
-    assert.equal(findVin(invalid), '');
+  assert.deepEqual(vinCandidates(['VIN: lsvab4187r 1234567']), [vin]);
+  assert.deepEqual(vinCandidates(['https://example.com/?vin=' + vin]), [vin]);
+  for (const invalid of [vin + '8', vin.slice(1), vin.replace('1','I'), vin.replace('R','Q'), vin.replace('B','O'),
+    'TREEEUSBWWEMRFATH', '12345678901234567', 'LSVAB4187R12345AB', 'http://localhost:5188/phone-check.html']) {
+    assert.equal(isVinCandidate(invalid), false);
+    assert.deepEqual(vinCandidates([invalid]), []);
   }
+  const other = 'LSVAB4187R1234568';
+  assert.deepEqual(vinCandidates([vin + ' ' + other]), [vin, other]);
+  assert.deepEqual(vinCandidates([vin, vin.toLowerCase()]), [vin]);
+});
+
+test('multiple QR codes from a photographed screen are filtered by payload', async () => {
+  const { readFileSync } = require('node:fs');
+  const { prepareZXingModule, readBarcodes } = require('zxing-wasm/reader');
+  prepareZXingModule({ overrides: { wasmBinary: readFileSync(require.resolve('zxing-wasm/reader/zxing_reader.wasm')) } });
+  const width = 480, height = 720, data = new Uint8ClampedArray(width * height * 4).fill(255);
+  const vin = 'LSVAB4187R1234567';
+  const values = ['http://localhost:5188/phone-check.html', vin];
+  values.forEach((value, index) => {
+    const qr = require('qrcode').create(value).modules;
+    for (let y = 0; y < qr.size * 7; y++) {
+      for (let x = 0; x < qr.size * 7; x++) {
+        if (!qr.get(Math.floor(y / 7), Math.floor(x / 7))) continue;
+        const offset = ((80 + index * 340 + y) * width + 140 + x) * 4;
+        data.fill(0, offset, offset + 3);
+      }
+    }
+  });
+  const symbols = (await readBarcodes({ data, width, height })).map(result => result.text);
+  assert.deepEqual(new Set(symbols), new Set(values));
+  assert.deepEqual(vinCandidates(symbols), [vin]);
 });
 
 test('practice and execution share exact command matches', () => {

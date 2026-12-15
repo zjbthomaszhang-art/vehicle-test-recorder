@@ -1,4 +1,4 @@
-import { findVin } from './assistant.js';
+import { vinCandidates } from './assistant.js';
 
 export async function imageCanvas(file, max = 1800) {
   const img = new Image();
@@ -14,16 +14,9 @@ export async function imageCanvas(file, max = 1800) {
   } finally { URL.revokeObjectURL(img.src); }
 }
 
-export async function scanVin(file, signal) {
-  const canvas = await imageCanvas(file, 2200);
-  const { BinaryBitmap, HybridBinarizer, HTMLCanvasElementLuminanceSource, MultiFormatReader } = await import('@zxing/library');
-  try {
-    const bitmap = new BinaryBitmap(new HybridBinarizer(new HTMLCanvasElementLuminanceSource(canvas)));
-    const vin = findVin(new MultiFormatReader().decode(bitmap).getText());
-    if (vin) return vin;
-  } catch { /* No readable barcode. Try printed characters. */ }
+async function readPrintedVin(canvas, signal) {
   const { createWorker, PSM } = await import('tesseract.js');
-  if (signal.aborted) return '';
+  if (signal.aborted) return [];
   const root = location.origin + '/ocr';
   const worker = await createWorker('eng', 1, {
     workerPath: root + '/worker.min.js', langPath: root,
@@ -36,12 +29,31 @@ export async function scanVin(file, signal) {
     for (const mode of [PSM.SPARSE_TEXT, PSM.SINGLE_LINE]) {
       if (signal.aborted) break;
       await worker.setParameters({ tessedit_pageseg_mode: mode, tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' });
-      const vin = findVin((await worker.recognize(canvas)).data.text);
-      if (vin) return vin;
+      const candidates = vinCandidates([(await worker.recognize(canvas)).data.text]);
+      if (candidates.length) return candidates;
     }
-    return '';
+    return [];
   } finally {
     signal.removeEventListener('abort', cancel);
     await worker.terminate();
   }
+}
+
+export async function scanVin(file, signal) {
+  const canvas = await imageCanvas(file, 2200);
+  if (signal.aborted) return;
+  let symbols = [];
+  try {
+    const { readSymbols } = await import('./vinBarcode.js');
+    if (signal.aborted) return;
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+    symbols = await readSymbols(pixels);
+  } catch {
+    // A browser without the barcode runtime can still try printed text.
+  }
+  if (signal.aborted) return;
+  const codes = vinCandidates(symbols);
+  if (codes.length) return { candidates: codes, source: '条码或二维码' };
+  const candidates = await readPrintedVin(canvas, signal);
+  return { candidates, source: '照片文字', unrelatedCode: symbols.length > 0 };
 }
