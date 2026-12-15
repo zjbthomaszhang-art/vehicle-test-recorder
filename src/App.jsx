@@ -32,6 +32,7 @@ export default function NDLBRecorder() {
 
   // --- Test Cases ---
   const [cases, setCases] = useState(INITIAL_CASES);
+  const activeMasterCases = React.useMemo(() => cases.filter(c => c.is_active !== 0), [cases]);
   // sessionCases: snapshot of cases bound to the current session (immutable after session creation)
   const [sessionCases, setSessionCases] = useState([]);
 
@@ -45,10 +46,12 @@ export default function NDLBRecorder() {
       .then(data => {
         if (Array.isArray(data) && data.length > 0) {
           const sorted = [...data].sort((a, b) => Number(a.sort_order) - Number(b.sort_order) || Number(a.id) - Number(b.id));
-          const numbered = assignHierarchicalNumbers(sorted);
-          setCases(numbered);
-          setTestCases(numbered); // default: same as master
-          setCaseResults(numbered.map(() => createEmptyResult()));
+          const activeNumbered = assignHierarchicalNumbers(sorted.filter(c => c.is_active !== 0));
+          const inactiveNumbered = assignHierarchicalNumbers(sorted.filter(c => c.is_active === 0));
+          setCases([...activeNumbered, ...inactiveNumbered]);
+
+          setTestCases(activeNumbered); // default: active master cases only
+          setCaseResults(activeNumbered.map(() => createEmptyResult()));
         }
       })
       .catch(err => console.error('Failed to fetch cases:', err));
@@ -107,7 +110,7 @@ export default function NDLBRecorder() {
   // --- Session State ---
   const [currentSessionId, setCurrentSessionId] = useState(null);
   const [currentCaseIndex, setCurrentCaseIndex] = useState(0);
-  const [caseResults, setCaseResults] = useState(cases.map(() => createEmptyResult()));
+  const [caseResults, setCaseResults] = useState(activeMasterCases.map(() => createEmptyResult()));
   const [bugs, setBugs] = useState([]);
 
   // Track previous results refs for auto-save detection
@@ -244,11 +247,11 @@ export default function NDLBRecorder() {
 
   // Sync caseResults length on initial case load if results array is uninitialized
   useEffect(() => {
-    const activeCases = testCases.length > 0 ? testCases : cases;
+    const activeCases = testCases.length > 0 ? testCases : activeMasterCases;
     if (activeCases.length > 0 && caseResults.length === 0) {
       setCaseResults(activeCases.map(() => createEmptyResult()));
     }
-  }, [cases, testCases]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeMasterCases, testCases]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clearFormFields = () => {
     setVehicleModel(''); setModelYear(''); setVin(''); setAddress('');
@@ -262,7 +265,7 @@ export default function NDLBRecorder() {
   // --- Global Actions ---
   const resetAllFields = () => {
     clearFormFields();
-    setCaseResults(cases.map(() => createEmptyResult()));
+    setCaseResults(activeMasterCases.map(() => createEmptyResult()));
     setBugs([]);
     setCurrentCaseIndex(0);
     setCurrentSessionId(null);
@@ -323,7 +326,7 @@ export default function NDLBRecorder() {
         console.error('Fetch session details error:', e);
       }
 
-      const masterCasesList = (cases && cases.length > 0) ? cases : INITIAL_CASES;
+      const masterCasesList = activeMasterCases.length > 0 ? activeMasterCases : INITIAL_CASES;
 
       let casesForSession;
       if (data.sessionCases && Array.isArray(data.sessionCases) && data.sessionCases.length > 0) {
@@ -403,13 +406,13 @@ export default function NDLBRecorder() {
   };
 
   const buildSessionData = (sessionId = null) => {
-    const activeCases = testCasesRef.current.length > 0 ? testCasesRef.current : cases;
+    const activeCases = testCasesRef.current.length > 0 ? testCasesRef.current : activeMasterCases;
     // Prefer session_case_id (snapshot ID) over original case_id
     return {
       sessionId: sessionId || currentSessionId,
       vehicle: { vehicleModel, model_year: modelYear, vin, production_stage: productionStage, address, architecture, iviModule, commModule, test_env: testEnv, envPhotos, tester, mileage, remarks, iosVersion, androidVersion },
       results: caseResults.map((res, idx) => {
-        const c = activeCases[idx] || cases[idx];
+        const c = activeCases[idx] || activeMasterCases[idx];
         return {
           case_id: c?.original_case_id || c?.id,          // original case library ID
           session_case_id: c?.original_case_id ? c.id : null, // snapshot ID (only set if using sessionCases)
@@ -501,7 +504,7 @@ export default function NDLBRecorder() {
   };
 
   const nextCase = () => {
-    const activeCases = testCasesRef.current.length > 0 ? testCasesRef.current : cases;
+    const activeCases = testCasesRef.current.length > 0 ? testCasesRef.current : activeMasterCases;
     if (currentCaseIndex < activeCases.length - 1) {
       autoSave(); // auto-save on every next case
       setCurrentCaseIndex(prev => prev + 1);
@@ -509,6 +512,10 @@ export default function NDLBRecorder() {
       // Use the same durable queue as regular saves so a failed final request is retained locally.
       saveSession(false).finally(() => setView('report'));
     }
+  };
+
+  const finishTest = () => {
+    saveSession(false).finally(() => setView('report'));
   };
 
   const prevCase = () => {
@@ -553,7 +560,7 @@ export default function NDLBRecorder() {
       }
     }
 
-    const activeCaseList = testCasesRef.current.length > 0 ? testCasesRef.current : cases;
+    const activeCaseList = testCasesRef.current.length > 0 ? testCasesRef.current : activeMasterCases;
     const activeCase = activeCaseList[currentCaseIndex];
     const currentData = caseResults[currentCaseIndex];
 
@@ -603,8 +610,10 @@ export default function NDLBRecorder() {
             display_id: bugLocalId,
             timestamp: ts,
             media: currentData.media || [],   // ← capture photos taken during testing
+            category: activeCase.category,
             function: activeCase.function,
-            function_category: activeCase.function_category || activeCase.functionCategory
+            function_category: activeCase.function_category || activeCase.functionCategory,
+            expected: activeCase.expected || activeCase.content
           }];
           setToast({ message: `缺陷已提报 #${bugLocalId}`, type: 'success' });
           return updatedBugs;
@@ -732,12 +741,12 @@ export default function NDLBRecorder() {
 
   // --- Route to correct view ---
   const commonTestProps = {
-    cases: (testCases && testCases.length > 0) ? testCases : (cases && cases.length > 0 ? cases : INITIAL_CASES), caseResults, bugs,
+    cases: (testCases && testCases.length > 0) ? testCases : (activeMasterCases.length > 0 ? activeMasterCases : INITIAL_CASES), caseResults, bugs,
     currentCaseIndex, setCurrentCaseIndex,
     vehicleModel, modelYear, vin,
     updateCurrentResult, handleTimeClick,
     handleAddMedia, convertToBug, deleteBug, updateBug,
-    nextCase, prevCase, saveTemporarily, autoSave,
+    nextCase, finishTest, prevCase, saveTemporarily, autoSave,
     setConfirmDialog, setView, resetAllFields, setToast,
     isOnline, pendingSyncCount
   };
@@ -815,7 +824,7 @@ export default function NDLBRecorder() {
       {view === 'history' && (
         <HistoryView
           historySessions={historySessions}
-          totalCases={cases.length}
+          totalCases={activeMasterCases.length}
           setEditingSession={setEditingSession}
           onContinueSession={handleContinueSession}
           setView={setView}
@@ -871,6 +880,27 @@ export default function NDLBRecorder() {
               setView('history');
               setToast({ message: '记录已更新', type: 'success' });
 
+              // 如果编辑的正是当前进行中的测试会话，同步内存中的字段，
+              // 否则测试页后续自动保存会用旧值覆盖刚才的修改（例如现场环境照片丢失）
+              if (String(editingSession.id) === String(sessionIdRef.current)) {
+                const v = updatedVehicle;
+                if (v.vehicleModel !== undefined) setVehicleModel(v.vehicleModel);
+                if (v.model_year !== undefined) setModelYear(v.model_year);
+                if (v.vin !== undefined) setVin(v.vin);
+                if (v.productionStage !== undefined) setProductionStage(v.productionStage);
+                if (v.testEnv !== undefined) setTestEnv(v.testEnv);
+                if (v.address !== undefined) setAddress(v.address);
+                if (v.architecture !== undefined) setArchitecture(v.architecture);
+                if (v.iviModule !== undefined) setIviModule(v.iviModule);
+                if (v.commModule !== undefined) setCommModule(v.commModule);
+                if (Array.isArray(v.envPhotos)) setEnvPhotos(v.envPhotos);
+                if (v.tester !== undefined) setTester(v.tester);
+                if (v.mileage !== undefined) setMileage(v.mileage);
+                if (v.remarks !== undefined) setRemarks(v.remarks);
+                if (v.iosVersion !== undefined) setIosVersion(v.iosVersion);
+                if (v.androidVersion !== undefined) setAndroidVersion(v.androidVersion);
+              }
+
               // 后台静默刷新历史列表（确保数据一致性）
               fetchGlobalData();
 
@@ -922,7 +952,7 @@ export default function NDLBRecorder() {
               }
               // Apply tester's custom case order before entering test
               // Note: session_cases snapshot will be created & returned when saveSession fires
-              const ordered = await applyTesterOrder(tester, cases);
+              const ordered = await applyTesterOrder(tester, activeMasterCases);
               setTestCases(ordered);
               setSessionCases([]);   // will be populated after auto-session creation
               setCaseResults(ordered.map(() => createEmptyResult()));

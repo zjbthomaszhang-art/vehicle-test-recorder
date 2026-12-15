@@ -3,8 +3,8 @@ export const API_BASE = '/api';
 
 
 // Dropdown option lists
-export const ARCHITECTURES = ['VCS', 'ICI', 'INFO'];
-export const IVI_MODULES = ['VIP', 'CLEA', 'UVAN', 'GlobalA'];
+export const ARCHITECTURES = ['VIP', 'CLEA', 'UVAN', 'GlobalA', 'GlobalB'];
+export const IVI_MODULES = ['VCS', 'ICI', 'INFO'];
 export const COMM_MODULES = ['ICM', 'VCP'];
 export const FUNCTION_CATEGORIES = [
   '蓝键功能', '白键功能', '红键功能', 'WiFi', '车机屏', 'TASK', '手机APP-iOS', '手机APP-Android'
