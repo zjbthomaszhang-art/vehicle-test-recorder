@@ -76,6 +76,23 @@ async function initializeDatabase() {
             console.log("Added hint column to cases table");
         }
 
+        // Fresh installations need an empty rules table before the first VIN import.
+        await db.query(`
+            CREATE TABLE IF NOT EXISTS vin_rules (
+                id INT PRIMARY KEY AUTO_INCREMENT,
+                program_cd VARCHAR(100),
+                position_1 VARCHAR(40), position_2 VARCHAR(40), position_3 VARCHAR(40),
+                position_4 VARCHAR(40), position_5 VARCHAR(40), position_6 VARCHAR(40),
+                position_7 VARCHAR(40), position_8 VARCHAR(40), position_9 VARCHAR(40),
+                position_10 VARCHAR(40), position_11 VARCHAR(40),
+                veh_manuf_year VARCHAR(20),
+                veh_model_desc TEXT,
+                message_desc_zh TEXT,
+                message_desc_en TEXT,
+                uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        `);
+
         // Test Sessions Table
         await db.query(`
             CREATE TABLE IF NOT EXISTS test_sessions (
@@ -92,6 +109,7 @@ async function initializeDatabase() {
                 test_env VARCHAR(100) DEFAULT '',
                 tester VARCHAR(255),
                 mileage VARCHAR(255),
+                remarks TEXT,
                 ios_version VARCHAR(100) DEFAULT '',
                 android_version VARCHAR(100) DEFAULT '',
                 timestamp DATETIME(3)
@@ -295,6 +313,7 @@ async function initializeDatabase() {
             await addColumn('env_photo', "LONGTEXT");
             await addColumn('tester', "VARCHAR(255) DEFAULT ''");
             await addColumn('mileage', "VARCHAR(255) DEFAULT ''");
+            await addColumn('remarks', 'TEXT');
             await addColumn('ios_version', "VARCHAR(100) DEFAULT ''");
             await addColumn('android_version', "VARCHAR(100) DEFAULT ''");
         } catch (err) {
