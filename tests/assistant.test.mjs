@@ -4,10 +4,24 @@ import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { beijing, commands, vinCandidates, isVinCandidate, parseCommand } from '../src/utils/assistant.js';
+import { createTextVerifier, frameBounds } from '../src/utils/liveVin.js';
 
 const require = createRequire(import.meta.url);
 const express = require('express');
 const Excel = require('exceljs');
+
+test('live camera crops to the visible viewfinder on both orientations', () => {
+  assert.deepEqual(frameBounds(1080, 1920, 1.5), [0, 600, 1080, 720]);
+  assert.deepEqual(frameBounds(1920, 1080, 1.5), [150, 0, 1620, 1080]);
+});
+
+test('live text requires consecutive identical VINs and resets on ambiguity or missing text', () => {
+  const verify = createTextVerifier();
+  const a = 'LSVAB4187R1234567', b = 'LSVAB4187R1234568';
+  for (const frame of [[a], [b], [], [b], [a, b], [b], [a]]) assert.equal(verify(frame), '');
+  assert.equal(verify([a]), a);
+  assert.equal(createTextVerifier()([a]), '');
+});
 
 test('VIN supports printed labels and barcodes without truncating ambiguous text', () => {
   const vin = 'LSVAB4187R1234567';
