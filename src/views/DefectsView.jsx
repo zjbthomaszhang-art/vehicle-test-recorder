@@ -1,3 +1,4 @@
+import CaptureEvidence from '../components/CaptureEvidence.jsx';
 import React, { useState, useEffect } from 'react';
 import { Search, ChevronDown, User, Bug, Plus, ShieldAlert, ArrowLeft, UserCircle as LucideUserCircle, AlertTriangle, Calendar, Hash, Car, Gauge, MapPin, Sun, Moon } from 'lucide-react';
 import CustomSelect from '../components/CustomSelect.jsx';
@@ -243,6 +244,7 @@ export default function DefectsView({ setView, bugs, setAllBugs, cases, historyS
                        </div>
                     </div>
 
+                    <div className="px-4 mb-2"><CaptureEvidence bug={bug}/></div>
                     {/* Metadata Grid */}
                     <div className="px-[16px] pb-[16px] mt-[-4px]">
                        <div className="bg-white dark:bg-[#1e293b] rounded-[10px] border border-slate-200 dark:border-[#334155]/50 p-[12px] flex flex-col gap-[10px]">
@@ -473,7 +475,7 @@ export default function DefectsView({ setView, bugs, setAllBugs, cases, historyS
                           <div className="text-[11px] text-slate-500 dark:text-[#cbd5e1] truncate">{bug.timestamp ? bug.timestamp.split('.')[0] : '-'}</div>
                           <div className="text-[12px] text-slate-700 dark:text-[#cbd5e1] truncate">{bug.function_category || caseDef?.function_category || caseDef?.category || '-'}</div>
                           <div className="text-[13px] font-[600] text-slate-900 dark:text-[#f8fafc] truncate">{bug.function || caseDef?.function || '-'}</div>
-                          <div className="text-[12px] text-slate-500 dark:text-[#cbd5e1] italic truncate">"{bug.description || ''}"</div>
+                          <div className="text-[12px] text-slate-500 dark:text-[#cbd5e1] italic truncate"><CaptureEvidence bug={bug}/>"{bug.description || ''}"</div>
                           <div className={`relative flex items-center justify-end h-[26px] w-[90px]`}>
                              <div 
                                className={`absolute right-full flex items-center overflow-hidden transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] ${expandedBugId === bug.id ? 'max-w-[300px] opacity-100 pr-[8px]' : 'max-w-0 opacity-0 pr-0'} z-10`}

@@ -3,6 +3,8 @@ import { Car, Sun, Moon, Calendar, Info, Layers, Radio, MapPin, ArrowRight, User
 import { FIELD_LABELS } from '../constants/labels.js';
 import { ARCHITECTURES, IVI_MODULES, COMM_MODULES } from '../constants.js';
 import { decodeModelYearFromVin, decodeVinFromRules } from '../utils/vinDecoder.js';
+import VinScanner from '../components/VinScanner.jsx';
+import { GuideButton } from '../components/CommandGuide.jsx';
 import CustomSelect from '../components/CustomSelect.jsx';
 import { useTheme } from '../hooks/useTheme.js';
 import ImageLightbox from '../components/ImageLightbox.jsx';
@@ -91,6 +93,7 @@ export default function HomeView({
             </div>
             <input
               type="text"
+              aria-label="VIN"
               value={vin}
               onChange={(e) => {
                 const rawVal = e.target.value;
@@ -116,9 +119,17 @@ export default function HomeView({
               autoCorrect="off"
               autoComplete="off"
               spellCheck="false"
-              className="bg-transparent text-right outline-none text-slate-900 dark:text-white font-[700] text-[16px] flex-1 min-w-0 ml-4 placeholder:text-slate-400 dark:placeholder:text-slate-600 placeholder:font-normal uppercase"
+              className="bg-transparent text-right outline-none text-slate-900 dark:text-white font-[700] text-[16px] flex-1 min-w-0 ml-1 tracking-tight placeholder:text-slate-400 dark:placeholder:text-slate-600 placeholder:font-normal uppercase"
             />
+            <VinScanner onApply={value => {
+              const rule = decodeVinFromRules(value, vinRules);
+              setVin(value);
+              setVehicleModel(rule?.program_cd || '');
+              setModelYear(rule?.veh_manuf_year ? String(rule.veh_manuf_year).slice(-2) : decodeModelYearFromVin(value) || '');
+            }} />
           </div>
+
+          <div className="flex justify-end"><GuideButton home /></div>
 
           {/* Group 1: 生产年份 & 工程代码 */}
           <div className="flex gap-[8px] w-full">

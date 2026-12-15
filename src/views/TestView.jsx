@@ -1,3 +1,4 @@
+import CaptureEvidence from '../components/CaptureEvidence.jsx';
 import React, { useRef, useEffect, useState } from 'react';
 import {
   Camera, Bug, ChevronLeft, ChevronRight, ChevronDown, Clock, CheckCircle2, XCircle,
@@ -7,10 +8,11 @@ import {
 import { formatTime } from '../utils/formatters.js';
 import { FIELD_LABELS } from '../constants/labels.js';
 import ImageLightbox from '../components/ImageLightbox.jsx';
+import SmartAssistant from '../components/SmartAssistant.jsx';
 import TargetIcon from '../assets/sfsc.png';
 
 export default function TestView({
-  cases, caseResults, bugs,
+  cases, caseResults, bugs, sessionId, clientSessionId, autoSave,
   currentCaseIndex, setCurrentCaseIndex,
   vehicleModel, modelYear, vin,
   updateCurrentResult, handleTimeClick,
@@ -208,7 +210,7 @@ export default function TestView({
               {`MY${modelYear || ''}${modelYear && vehicleModel ? ' ' : ''}${vehicleModel || ''}`  || 'MY-- --'}
             </span>
           </div>
-          <button onClick={() => setIsMenuOpen(true)} className="flex items-center justify-center">
+          <button aria-label="测试菜单" onClick={() => setIsMenuOpen(true)} className="flex items-center justify-center">
             <Menu size={24} className="text-slate-500 dark:text-[#cbd5e1]" />
           </button>
         </div>
@@ -223,6 +225,10 @@ export default function TestView({
            </span>
         </div>
       </div>
+
+      <SmartAssistant {...{ activeCase, currentData, sessionId, clientSessionId, vin, autoSave, setToast }}
+        paused={isMenuOpen || showBugList || !!lightbox}
+        mark={handleTimeClick} next={handleNextClick} save={saveTemporarily} />
 
       <main 
         className="flex-1 px-[24px] pt-[24px] flex flex-col overflow-y-auto custom-scrollbar pb-[40px]"
@@ -686,6 +692,7 @@ export default function TestView({
                       <span className="text-[14px] font-[600] text-slate-700 dark:text-[#cbd5e1] break-words leading-relaxed">
                         {bug.description ? bug.description.split(' | ACTIVE_CASE: ')[0] : ''}
                       </span>
+                      <CaptureEvidence bug={bug}/>
                       {/* pRow: only show when there's media */}
                       {bug.media && bug.media.length > 0 && (
                         <div className="flex gap-[8px] flex-wrap">

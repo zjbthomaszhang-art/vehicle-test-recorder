@@ -31,6 +31,7 @@ export default function MobileNavigator({ currentView, setView, onTestPress }) {
       {/* Center Floating Button */}
       <div className="flex flex-col items-center justify-end w-[72px] gap-[6px]">
         <button 
+          aria-label="执行测试"
           onClick={onTestPress}
           className={`w-[60px] h-[60px] rounded-[30px] flex items-center justify-center shadow-2xl transition-all active:scale-95 ${
             currentView === 'home' || currentView === 'test' 

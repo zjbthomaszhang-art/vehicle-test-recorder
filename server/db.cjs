@@ -203,6 +203,27 @@ async function initializeDatabase() {
             console.log('Added session_case_id to bugs');
         }
 
+        // Assistant metadata stays on the defect. Keep binary evidence out of list queries.
+        for (const [table, column, definition] of [
+            ['test_sessions', 'client_session_id', 'CHAR(36) UNIQUE'],
+            ['bugs', 'capture_id', 'CHAR(36) UNIQUE'],
+            ['bugs', 'capture_timing', 'TEXT']
+        ]) {
+            const [found] = await db.query('SHOW COLUMNS FROM ?? LIKE ?', [table, column]);
+            if (!found.length) await db.query('ALTER TABLE ?? ADD COLUMN ?? ' + definition, [table, column]);
+        }
+        await db.query(`
+            CREATE TABLE IF NOT EXISTS capture_media (
+                bug_id INT NOT NULL,
+                slot TINYINT UNSIGNED NOT NULL,
+                mime VARCHAR(32) NOT NULL,
+                key_hash BINARY(32) NOT NULL,
+                content MEDIUMBLOB NOT NULL,
+                PRIMARY KEY (bug_id, slot),
+                FOREIGN KEY (bug_id) REFERENCES bugs(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB
+        `);
+
         // Metrics History Table (TSDB Simulator)
         await db.query(`
             CREATE TABLE IF NOT EXISTS metrics_history (

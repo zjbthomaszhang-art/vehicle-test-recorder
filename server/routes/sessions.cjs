@@ -22,7 +22,10 @@ function hasResultData(result) {
  * Create a new session + snapshot all active cases into session_cases
  */
 router.post('/', async (req, res) => {
-    const { vehicle, results } = req.body;
+    const { vehicle, results, clientSessionId = null } = req.body;
+    if (clientSessionId !== null && !/^[a-f0-9-]{36}$/.test(clientSessionId)) {
+        return res.status(400).json({ error: 'Invalid client session id' });
+    }
     const connection = await pool.promise().getConnection();
 
     try {
@@ -30,8 +33,9 @@ router.post('/', async (req, res) => {
 
         // 1. Insert test_session
         const sessionQuery = `
-            INSERT INTO test_sessions (vehicle_model, model_year, vin, production_stage, address, architecture, ivi_module, comm_module, test_env, env_photo, tester, mileage, remarks, ios_version, android_version, timestamp)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO test_sessions (vehicle_model, model_year, vin, production_stage, address, architecture, ivi_module, comm_module, test_env, env_photo, tester, mileage, remarks, ios_version, android_version, timestamp, client_session_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)
         `;
         const [sessionResult] = await connection.query(sessionQuery, [
             vehicle.vehicleModel,
@@ -51,9 +55,19 @@ router.post('/', async (req, res) => {
             vehicle.remarks || '',
             vehicle.iosVersion || '',
             vehicle.androidVersion || '',
-            getBeijingTime()
+            getBeijingTime(), clientSessionId
         ]);
         const sessionId = sessionResult.insertId;
+
+        if (clientSessionId) {
+            const [existing] = await connection.query(
+                'SELECT * FROM session_cases WHERE session_id = ? ORDER BY sort_order ASC, id ASC', [sessionId]
+            );
+            if (existing.length) {
+                await connection.commit();
+                return res.json({ sessionId, sessionCases: existing, reused: true });
+            }
+        }
 
         // 2. Snapshot active cases into session_cases
         const [activeCases] = await connection.query(

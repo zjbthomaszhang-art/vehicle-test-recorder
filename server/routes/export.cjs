@@ -639,7 +639,7 @@ function applyCoverAndTocSizing(ws, isCover) {
       defect: '',
       note: '',
       rate: '',
-      pic: (bug.media && bug.media.length > 0) ? '见截图页' : '',
+      pic: bug.capture_id ? '见取证索引 #' + bug.id : (bug.media && bug.media.length > 0) ? '见截图页' : '',
       freq: '',
       dept: '',
       pqe: '',
@@ -772,6 +772,28 @@ function applyCoverAndTocSizing(ws, isCover) {
   }
 
 
+
+  const captures = bugs.filter(b => b.capture_id && b.capture_timing);
+  if (captures.length) {
+    const { getBeijingTime } = require('../utils.cjs');
+    const index = workbook.addWorksheet('取证索引');
+    index.columns = ['缺陷编号', '事件编号', '用例编号', '问题描述', '问题标记（北京时间）', '开始测试', '车辆执行',
+      'App 反馈', '附件编号', '取证类型', '取证时间', '录音结束', '相对问题标记 (ms)', '服务器接收', '查看入口']
+      .map((header, i) => ({ header, width: [1,3,14].includes(i) ? 42 : 26 }));
+    index.getRow(1).font = { bold: true };
+    index.views = [{ state: 'frozen', ySplit: 1 }];
+    const time = t => Number.isSafeInteger(t) ? getBeijingTime(t) : '';
+    for (const b of captures) {
+      let t;
+      try { t = JSON.parse(b.capture_timing); } catch { continue; }
+      if (!Array.isArray(t?.files)) continue;
+      (t.files.length ? t.files : [null]).forEach((f, i) => {
+        index.addRow([b.id, b.capture_id, b.case_id, b.description, time(t.mark), time(t.startTime), time(t.carExecTime),
+          time(t.appFeedbackTime), f ? i + 1 : '', !f ? '文字' : f.kind === 'audio' ? '录音' : f.imported ? '照片导入' : '拍照',
+          time(f?.at), time(f?.end), f ? f.at - t.mark : '', time(t.received), '缺陷管理 → 查看取证 #' + b.id]);
+      });
+    }
+  }
 
   // --- Response ---
   const safeModel = (vehicleModel || 'Report').replace(/[^a-z0-9]/gi, '_');

@@ -31,6 +31,7 @@ app.use(express.static(path.join(__dirname, '../dist')));
 // Mount route modules
 app.use('/api/cases', casesRouter);
 app.use('/api/test-sessions', sessionsRouter);
+app.use('/api/captures', require('./routes/captures.cjs'));
 app.use('/api/bugs', bugsRouter);
 app.use('/api/export', exportRouter);
 app.use('/api/upload', uploadRouter);

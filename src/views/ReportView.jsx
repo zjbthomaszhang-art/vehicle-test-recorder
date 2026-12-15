@@ -1,3 +1,4 @@
+import CaptureEvidence from '../components/CaptureEvidence.jsx';
 import React, { useRef, useState } from 'react';
 import { Undo2, CheckCircle2, Upload, X, Link, Send } from 'lucide-react';
 import { exportExcelReport } from '../utils/exportExcel.js';
@@ -275,6 +276,7 @@ export default function ReportView({
                     <span className="text-[14px] font-[600] text-slate-700 dark:text-[#cbd5e1] break-words leading-relaxed">
                       {bug.description ? bug.description.split(' | ACTIVE_CASE: ')[0] : ''}
                     </span>
+                    <CaptureEvidence bug={bug}/>
                     {bug.media && bug.media.length > 0 && (
                       <div className="flex gap-[8px] flex-wrap">
                         {bug.media.slice(0, 4).map((m, mi) => (

@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { INITIAL_CASES, API_BASE } from './constants.js';
 import { FIELD_LABELS } from './constants/labels.js';
 import { createEmptyResult } from './utils/formatters.js';
+import { uuid } from './utils/assistant.js';
+import { syncCaptures } from './utils/captureQueue.js';
 import { syncManager } from './utils/syncManager.js';
 import { uploadPhoto } from './utils/photoUpload.js';
 import { assignHierarchicalNumbers } from './utils/caseNumbering.js';
@@ -115,6 +117,8 @@ export default function NDLBRecorder() {
 
   // Track previous results refs for auto-save detection
   const prevResultsRef = useRef([]);
+  const clientSession = useRef(null);
+  if (!clientSession.current) clientSession.current = uuid();
   const sessionIdRef = useRef(currentSessionId);
   const testCasesRef = useRef([]);  // always in sync with testCases state
   const saveQueueRef = useRef(Promise.resolve());
@@ -136,19 +140,30 @@ export default function NDLBRecorder() {
 
   // --- Network Status & Sync Logic ---
   useEffect(() => {
+    const receiveCapture = ({ detail: { bug, clientSessionId } }) => {
+      const append = prev => prev.some(b => b.id === bug.id) ? prev : [bug, ...prev];
+      if (bug.session_id === sessionIdRef.current || clientSessionId === clientSession.current) setBugs(append);
+      setAllBugs(append);
+      setToast({ message: '已同步到缺陷管理 #' + bug.id, type: 'success' });
+    };
+    window.addEventListener('capture-synced', receiveCapture);
+    const timer = setInterval(syncCaptures, 60000);
     const handleOnline = () => {
       setIsOnline(true);
-      performFullSync();
+      performFullSync().finally(syncCaptures);
     };
     const handleOffline = () => setIsOnline(false);
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     
+    if (navigator.onLine) performFullSync().finally(syncCaptures);
     // Initial check for pending items
     updatePendingCount();
 
     return () => {
+      clearInterval(timer);
+      window.removeEventListener('capture-synced', receiveCapture);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
@@ -159,13 +174,29 @@ export default function NDLBRecorder() {
     setPendingSyncCount(pending.length);
   };
 
-  const performFullSync = async () => {
+  // Replay before newer saves, so an older offline snapshot cannot overwrite them.
+  const performFullSync = () => {
+    saveQueueRef.current = saveQueueRef.current.then(replaySessions).catch(err => console.error('Replay failed', err));
+    return saveQueueRef.current;
+  };
+
+  async function replayReusedSession(data, snapshot, signal) {
+    if (!data.reused || !snapshot.results?.some(r => r.result || r.notes || r.start_time || r.car_exec_time || r.app_feedback_time || r.media?.length)) return;
+    const update = await fetch(API_BASE + '/test-sessions/' + data.sessionId, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapshot), signal
+    });
+    if (!update.ok) throw new Error('Session update failed ' + update.status);
+  }
+
+  const replaySessions = async () => {
     const pending = await syncManager.getPending();
     if (pending.length === 0) return;
 
     setToast({ message: `📡 网络已恢复。正同步 ${pending.length} 项数据...`, type: 'success' });
     
     for (const item of pending) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 30000);
       try {
         const isUpdate = !!item.data.sessionId;
         const url = isUpdate ? `${API_BASE}/test-sessions/${item.data.sessionId}` : `${API_BASE}/test-sessions`;
@@ -174,9 +205,17 @@ export default function NDLBRecorder() {
         const res = await fetch(url, {
           method,
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(item.data)
+          body: JSON.stringify(item.data), signal: controller.signal
         });
         if (res.ok) {
+          if (!isUpdate) {
+            const data = await res.json();
+            await replayReusedSession(data, item.data, controller.signal);
+            if (item.data.clientSessionId === clientSession.current && data.sessionId) {
+              sessionIdRef.current = data.sessionId;
+              setCurrentSessionId(data.sessionId);
+            }
+          }
           await syncManager.remove(item.localId);
         } else {
           const errorBody = await res.json().catch(() => ({}));
@@ -184,7 +223,7 @@ export default function NDLBRecorder() {
         }
       } catch (err) {
         console.error('Individual sync failed:', err);
-      }
+      } finally { clearTimeout(timeout); }
     }
     updatePendingCount();
   };
@@ -268,6 +307,8 @@ export default function NDLBRecorder() {
     setCaseResults(activeMasterCases.map(() => createEmptyResult()));
     setBugs([]);
     setCurrentCaseIndex(0);
+    clientSession.current = uuid();
+    sessionIdRef.current = null;
     setCurrentSessionId(null);
     setSessionCases([]);
   };
@@ -379,6 +420,8 @@ export default function NDLBRecorder() {
       const fallbackBugs = allBugs.filter(b => String(b.session_id) === String(sess.id)).reverse();
       setBugs(loadedBugs.length > 0 ? loadedBugs : fallbackBugs);
 
+      clientSession.current = sess.client_session_id || uuid();
+      sessionIdRef.current = sess.id;
       setCurrentSessionId(sess.id);
       setView('test');
     } catch (err) {
@@ -409,6 +452,7 @@ export default function NDLBRecorder() {
     const activeCases = testCasesRef.current.length > 0 ? testCasesRef.current : activeMasterCases;
     // Prefer session_case_id (snapshot ID) over original case_id
     return {
+      clientSessionId: clientSession.current,
       sessionId: sessionId || currentSessionId,
       vehicle: { vehicleModel, model_year: modelYear, vin, production_stage: productionStage, address, architecture, iviModule, commModule, test_env: testEnv, envPhotos, tester, mileage, remarks, iosVersion, androidVersion },
       results: caseResults.map((res, idx) => {
@@ -433,11 +477,12 @@ export default function NDLBRecorder() {
   };
 
   const saveSession = async (silent = false) => {
+    const sessionData = buildSessionData();
     // Add to queue to prevent race conditions on rapid saves (e.g., clicking "Next Case" repeatedly)
     saveQueueRef.current = saveQueueRef.current.then(async () => {
       // Use sessionIdRef.current to ensure we get the absolute latest ID, even if React state is lagging
-      const currentId = sessionIdRef.current;
-      const sessionData = buildSessionData(currentId);
+      const currentId = sessionData.sessionId || (sessionData.clientSessionId === clientSession.current ? sessionIdRef.current : null);
+      sessionData.sessionId = currentId;
       
       // Always add to local sync queue first for safety
       const localId = await syncManager.addToQueue(sessionData);
@@ -471,8 +516,9 @@ export default function NDLBRecorder() {
             return data;
           })
           .then(async data => {
+            await replayReusedSession(data, sessionData, controller.signal);
             clearTimeout(fetchTimeout);
-            if (data.sessionId && !currentId) {
+            if (data.sessionId && !currentId && sessionData.clientSessionId === clientSession.current) {
               setCurrentSessionId(data.sessionId);
               // Update ref immediately so subsequent queued saves use PUT instead of POST
               sessionIdRef.current = data.sessionId;
@@ -699,10 +745,12 @@ export default function NDLBRecorder() {
     if (view === 'test') {
       prevResultsRef.current = caseResults.map(r => r.result);
     }
-    if (view === 'test' && isOnline && !sessionIdRef.current && !isCreatingSessionRef.current) {
+    if (view === 'test' && !sessionIdRef.current && !isCreatingSessionRef.current) {
       isCreatingSessionRef.current = true;
+      const key = clientSession.current;
       saveSession(true)
         .then(data => {
+          if (clientSession.current !== key) return;
           const sid = data?.sessionId;
           if (sid && !String(sid).startsWith('offline-')) {
             setCurrentSessionId(sid);
@@ -714,7 +762,10 @@ export default function NDLBRecorder() {
               }));
               setSessionCases(snapshotCases);
               setTestCases(snapshotCases);
-              setCaseResults(snapshotCases.map((_, i) => caseResults[i] || createEmptyResult()));
+              setCaseResults(prev => snapshotCases.map(c => {
+                const idx = testCases.findIndex(t => (t.original_case_id || t.id) === c.original_case_id);
+                return prev[idx] || createEmptyResult();
+              }));
             }
             console.log('[AutoSession] Created:', sid, 'with', data.sessionCases?.length, 'snapshot cases');
           }
@@ -741,6 +792,7 @@ export default function NDLBRecorder() {
 
   // --- Route to correct view ---
   const commonTestProps = {
+    sessionId: currentSessionId, clientSessionId: clientSession.current,
     cases: (testCases && testCases.length > 0) ? testCases : (activeMasterCases.length > 0 ? activeMasterCases : INITIAL_CASES), caseResults, bugs,
     currentCaseIndex, setCurrentCaseIndex,
     vehicleModel, modelYear, vin,
@@ -953,6 +1005,10 @@ export default function NDLBRecorder() {
               // Apply tester's custom case order before entering test
               // Note: session_cases snapshot will be created & returned when saveSession fires
               const ordered = await applyTesterOrder(tester, activeMasterCases);
+              clientSession.current = uuid();
+              sessionIdRef.current = null;
+              setCurrentSessionId(null);
+              setBugs([]);
               setTestCases(ordered);
               setSessionCases([]);   // will be populated after auto-session creation
               setCaseResults(ordered.map(() => createEmptyResult()));
