@@ -57,7 +57,7 @@ export function Timeline({ timing }) {
   </div>;
 }
 
-export default function SmartAssistant({ activeCase, currentData, vin, sessionId, clientSessionId, mark, next, save, autoSave, setToast, paused, speech, voiceHandler }) {
+export default function SmartAssistant({ activeCase, currentData, vin, sessionId, clientSessionId, mark, next, save, autoSave, setToast, paused, speech, voiceHandler, voiceMode, changeVoiceMode }) {
   const [items, list] = useState([]);
   const [inbox, showInbox] = useState(false);
   const [draft, setDraft] = useState(null);
@@ -71,7 +71,6 @@ export default function SmartAssistant({ activeCase, currentData, vin, sessionId
   const timer = useRef(null);
   const locked = useRef(false);
   const finishing = useRef(false);
-  const voiceEnabled = useRef(false);
 
   useEffect(() => {
     const refresh = () => listCaptures().then(rows => list(rows.sort((a,b) => b.mark - a.mark)))
@@ -148,7 +147,7 @@ export default function SmartAssistant({ activeCase, currentData, vin, sessionId
       recorder.current = { rec, stream, done };
       setRecording(true);
       tick(0);
-      notify(speech.listening && voiceEnabled.current ? '请口述现象，然后单独说“结束记录”。' : '正在录音。说“开启语音模式”可尝试同步转写，也可手动填写。');
+      notify(speech.listening && voiceMode.current ? '请口述现象，然后单独说“结束记录”。' : '正在录音。说“开启语音模式”可尝试同步转写，也可手动填写。');
       timer.current = setInterval(() => {
         const seconds = Math.floor((Date.now() - at) / 1000);
         tick(seconds);
@@ -197,13 +196,12 @@ export default function SmartAssistant({ activeCase, currentData, vin, sessionId
   function control(command, text) {
     const name = command?.[0];
     if (name === '开启语音模式' || name === '关闭语音模式') {
-      voiceEnabled.current = name === '开启语音模式';
-      const message = voiceEnabled.current ? '语音模式已开启' : '语音模式已关闭';
-      if (latest.current) notify(message);
-      else setToast({ message, type: 'success' });
+      const enabled = name === '开启语音模式';
+      changeVoiceMode(enabled);
+      if (latest.current) notify(enabled ? '语音模式已开启' : '语音模式已关闭');
       return;
     }
-    if (!voiceEnabled.current || paused || inbox || finishing.current) return;
+    if (!voiceMode.current || paused || inbox || finishing.current) return;
     if (!name) {
       if (latest.current && recorder.current) update({ description: (latest.current.description + text).slice(0,4000) });
       return;

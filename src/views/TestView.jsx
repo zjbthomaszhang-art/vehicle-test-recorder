@@ -3,13 +3,15 @@ import React, { useRef, useEffect, useState } from 'react';
 import {
   Camera, Bug, ChevronLeft, ChevronRight, ChevronDown, Clock, CheckCircle2, XCircle,
   Menu, X, MinusCircle, Info, Database, FileText, Home, FastForward, BadgeCheck,
-  Send, Link, Target, Trash2, Edit3
+  Send, Link, Target, Trash2, Edit3, Mic
 } from 'lucide-react';
 import { formatTime } from '../utils/formatters.js';
 import { FIELD_LABELS } from '../constants/labels.js';
 import ImageLightbox from '../components/ImageLightbox.jsx';
 import SmartAssistant from '../components/SmartAssistant.jsx';
 import TargetIcon from '../assets/sfsc.png';
+
+const waveHeights = [4, 7, 11, 6, 14, 20, 12, 24, 16, 8, 14, 9, 4];
 
 export default function TestView({
   cases, caseResults, bugs, sessionId, clientSessionId, autoSave,
@@ -27,6 +29,14 @@ export default function TestView({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showBugList, setShowBugList] = useState(false);
   const [lightbox, setLightbox] = useState(null);
+  const voiceMode = useRef(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const voiceActive = voiceEnabled && speech.listening;
+
+  function changeVoiceMode(enabled) {
+    voiceMode.current = enabled;
+    setVoiceEnabled(enabled);
+  }
   const [isMobile, setIsMobile] = useState(() => {
     if (typeof window === 'undefined') return false;
     return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 768;
@@ -217,13 +227,27 @@ export default function TestView({
       </header>
 
       {/* System Bar sbarBoxD */}
-      <div className="px-[24px] shrink-0 mt-[16px]">
-        <div className={`inline-flex rounded-[16px] border px-[12px] py-[4px] gap-[8px] items-center ${isOnline ? 'bg-[#d1fae5]/10 border-[#059669]/30' : 'bg-white dark:bg-[#1e293b] shadow-sm dark:shadow-none border-slate-200 dark:border-[#475569]'}`}>
+      <div className="px-[24px] shrink-0 mt-[16px] grid grid-cols-[minmax(0,1fr)_clamp(44px,24vw,112px)_minmax(0,1fr)] items-center gap-1">
+        <div className={`inline-flex justify-self-start rounded-[16px] border px-2 sm:px-3 py-[4px] gap-1.5 items-center ${isOnline ? 'bg-[#d1fae5]/10 border-[#059669]/30' : 'bg-white dark:bg-[#1e293b] shadow-sm dark:shadow-none border-slate-200 dark:border-[#475569]'}`}>
            <div className={`w-[6px] h-[6px] rounded-[3px] ${isOnline ? 'bg-[#10b981]' : 'bg-[#64748b]'}`}></div>
            <span className={`text-[9px] font-[800] ${isOnline ? 'text-[#10b981]' : 'text-slate-500 dark:text-[#cbd5e1]'}`}>
              {isOnline ? (pendingSyncCount > 0 ? `数据同步中(${pendingSyncCount})` : '数据已同步') : '当前离线记录'}
            </span>
         </div>
+        <div className="flex h-7 items-center justify-center gap-[2px] sm:gap-[4px]" role="status" aria-label={voiceActive ? '语音模式已开启' : undefined}>
+          {voiceActive && waveHeights.map((height, index) => (
+            <span key={index} aria-hidden="true" className="test-voice-wave w-[3px] rounded-full bg-blue-500 dark:bg-sky-400"
+              style={{ height, animationDelay: `${-index * 83}ms` }}/>
+          ))}
+        </div>
+        <button type="button" aria-pressed={voiceActive}
+          className="flex min-h-8 items-center justify-center justify-self-end gap-1 whitespace-nowrap rounded-xl px-2 text-xs font-bold bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200"
+          onClick={() => {
+            if (!voiceActive) speech.start();
+            changeVoiceMode(!voiceActive);
+          }}>
+          <Mic size={14} aria-hidden="true"/>{voiceActive ? '关闭语音' : '开启语音'}
+        </button>
       </div>
 
       <main 
@@ -373,7 +397,7 @@ export default function TestView({
             <span className="text-[10px] font-[800] text-slate-500 dark:text-[#cbd5e1]">备注详情</span>
           </div>
           <div className="flex items-center gap-2">
-            <SmartAssistant {...{ activeCase, currentData, sessionId, clientSessionId, vin, autoSave, setToast, speech, voiceHandler }}
+            <SmartAssistant {...{ activeCase, currentData, sessionId, clientSessionId, vin, autoSave, setToast, speech, voiceHandler, voiceMode, changeVoiceMode }}
               paused={isMenuOpen || showBugList || !!lightbox}
               mark={handleTimeClick} next={handleNextClick} save={saveTemporarily} />
             <button aria-label="添加备注照片" onClick={() => handleAddMedia()} className="w-[24px] h-[24px] rounded-[6px] border border-slate-200 dark:border-[#334155] flex items-center justify-center active:scale-90 transition-all hover:bg-slate-100 dark:hover:bg-white dark:bg-[#1e293b] shadow-sm dark:shadow-none shrink-0">

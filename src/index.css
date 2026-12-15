@@ -164,3 +164,14 @@
 .scrollbar-hide {
   scrollbar-width: none;
 }
+
+@keyframes test-voice-wave {
+  from, to { transform: scaleY(0.38); }
+  50% { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .test-voice-wave {
+    animation: test-voice-wave 880ms ease-in-out infinite;
+  }
+}
