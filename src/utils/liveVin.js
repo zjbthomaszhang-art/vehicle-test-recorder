@@ -153,7 +153,7 @@ export function startVinCamera(video, signal, { status, match, fail, onFocus }) 
       }
     }
     if (inactive()) return;
-    if (!decoder && ocrFailed) return fail('识别服务不可用，请重试或手动输入。');
+    if (!decoder && ocrFailed) return fail('识别服务不可用，请重新扫描或选择相册。');
     if (ocrFailed) status('文字识别暂不可用，仍可扫描条码和二维码。');
     else if (!decoder) status('条码识别暂不可用，请将 VIN 文字对准蓝框。');
     else if (symbols?.length) status('码中未找到 VIN，请对准车辆识别码。');
@@ -174,7 +174,7 @@ export function startVinCamera(video, signal, { status, match, fail, onFocus }) 
   async function open() {
     if (inactive()) return;
     if (!navigator.mediaDevices?.getUserMedia) {
-      return fail('实时扫描需使用 HTTPS 或 localhost。也可选择相册或手动输入。');
+      return fail('实时扫描需使用 HTTPS 或 localhost。也可选择相册。');
     }
     startup = setTimeout(() => fail('摄像头启动超时，请检查权限后重新扫描。'), 20000);
     try {
