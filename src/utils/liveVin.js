@@ -5,6 +5,47 @@ import { createBarcodeReader } from './vinBarcode.js';
 const release = stream => stream?.getTracks().forEach(track => track.stop());
 const aim = '将整行 VIN 横放在蓝框内，或将条码、二维码放在画面中央。';
 
+export function createCameraFocus(track) {
+  let modes;
+  try {
+    modes = track.getCapabilities?.()?.focusMode;
+  } catch {
+    return;
+  }
+  if (!Array.isArray(modes)) return;
+  const continuous = modes.includes('continuous');
+  const singleShot = modes.includes('single-shot');
+  if (!continuous && !singleShot) return;
+
+  function apply(mode, center = false) {
+    const current = track.getConstraints?.() || {};
+    const focus = { focusMode: mode };
+    if (center) focus.pointsOfInterest = [{ x: 0.5, y: 0.5 }];
+    const advanced = (current.advanced || []).map(entry => {
+      const constraints = { ...entry };
+      delete constraints.focusMode;
+      delete constraints.pointsOfInterest;
+      return constraints;
+    }).filter(entry => Object.keys(entry).length);
+    return track.applyConstraints({ ...current, advanced: [...advanced, focus] });
+  }
+  return {
+    start: () => apply(continuous ? 'continuous' : 'single-shot'),
+    async refocus(signal) {
+      const mode = singleShot ? 'single-shot' : 'continuous';
+      try {
+        await apply(mode, true);
+      } catch {
+        if (!signal.aborted) await apply(mode);
+      }
+      if (!continuous || !singleShot || signal.aborted) return;
+      // Give the lens time to settle before restoring continuous autofocus.
+      await new Promise(resolve => setTimeout(resolve, 900));
+      if (!signal.aborted) await apply('continuous');
+    }
+  };
+}
+
 export function createTextVerifier() {
   let previous = '';
   return candidates => {
@@ -43,7 +84,7 @@ function textStrip(frame) {
   return strip;
 }
 
-export function startVinCamera(video, signal, { status, match, fail }) {
+export function startVinCamera(video, signal, { status, match, fail, onFocus }) {
   let stream, decoder, timer, startup, ocr, ocrTimeout;
   let ocrStarted = false, ocrFailed = false, nextRead = 0;
   const verify = createTextVerifier();
@@ -142,7 +183,8 @@ export function startVinCamera(video, signal, { status, match, fail }) {
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
       });
       if (inactive()) return release(stream);
-      stream.getVideoTracks()[0].onended = () => {
+      const track = stream.getVideoTracks()[0];
+      track.onended = () => {
         if (!inactive()) fail('摄像头已断开，请重新扫描。');
       };
       video.srcObject = stream;
@@ -155,6 +197,12 @@ export function startVinCamera(video, signal, { status, match, fail }) {
       return;
     }
     clearTimeout(startup);
+    const focus = createCameraFocus(stream.getVideoTracks()[0]);
+    if (focus) {
+      Promise.resolve().then(focus.start).catch(() => {}).finally(() => {
+        if (!inactive()) onFocus?.(() => focus.refocus(signal));
+      });
+    }
     status(aim);
     decoder = createBarcodeReader(signal);
     nextRead = performance.now() + 650;

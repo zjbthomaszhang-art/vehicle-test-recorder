@@ -4,11 +4,35 @@ import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { beijing, commands, vinCandidates, isVinCandidate, parseCommand } from '../src/utils/assistant.js';
-import { createTextVerifier, frameBounds } from '../src/utils/liveVin.js';
+import { createCameraFocus, createTextVerifier, frameBounds } from '../src/utils/liveVin.js';
 
 const require = createRequire(import.meta.url);
 const express = require('express');
 const Excel = require('exceljs');
+
+test('camera focus requests supported modes and keeps the capture constraints', async () => {
+  const updates = [];
+  const signal = new AbortController();
+  const track = {
+    getCapabilities: () => ({ focusMode: ['continuous', 'single-shot'] }),
+    getConstraints: () => ({ facingMode: 'environment', advanced: [{ focusMode: 'manual', zoom: 1 }] }),
+    async applyConstraints(value) {
+      updates.push(value);
+      if (updates.length === 2) throw new Error('Focus point unsupported');
+      if (updates.length === 3) signal.abort();
+    },
+  };
+  assert.equal(createCameraFocus({}), undefined);
+  const focus = createCameraFocus(track);
+  await focus.start();
+  await focus.refocus(signal.signal);
+  assert.deepEqual(updates.map(update => update.advanced.at(-1)), [
+    { focusMode: 'continuous' },
+    { focusMode: 'single-shot', pointsOfInterest: [{ x: 0.5, y: 0.5 }] },
+    { focusMode: 'single-shot' }
+  ]);
+  assert(updates.every(update => update.facingMode === 'environment' && update.advanced[0].zoom === 1));
+});
 
 test('live camera crops to the visible viewfinder on both orientations', () => {
   assert.deepEqual(frameBounds(1080, 1920, 1.5), [0, 600, 1080, 720]);

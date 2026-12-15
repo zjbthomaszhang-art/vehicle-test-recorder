@@ -12,6 +12,9 @@ export default function VinScanner({ onApply }) {
   const [file, preview] = useState(null);
   const [vin, edit] = useState('');
   const [message, status] = useState('');
+  const [refocus, setRefocus] = useState(null);
+  const [focusFeedback, setFocusFeedback] = useState('');
+  const focusing = useRef(false);
   const request = useRef(null);
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
@@ -19,6 +22,7 @@ export default function VinScanner({ onApply }) {
     const controller = request.current = new AbortController();
     startVinCamera(video.current, controller.signal, {
       status,
+      onFocus: action => setRefocus(() => action),
       match(value, source, blob) {
         controller.abort();
         setMode('review');
@@ -36,8 +40,25 @@ export default function VinScanner({ onApply }) {
   }, [live]);
   function start() {
     request.current?.abort();
+    setRefocus(null);
+    setFocusFeedback('');
+    focusing.current = false;
     preview(null); edit(''); status('正在打开摄像头，请允许使用相机…');
     setMode('live');
+  }
+  async function focusCamera() {
+    if (focusing.current) return;
+    const signal = request.current.signal;
+    focusing.current = true;
+    setFocusFeedback('正在请求对焦…');
+    try {
+      await refocus();
+      if (!signal.aborted) setFocusFeedback('请稳住手机，等文字清晰后再移动。');
+    } catch {
+      if (!signal.aborted) setFocusFeedback('对焦请求未成功，请稍微拉远手机。');
+    } finally {
+      if (!signal.aborted) focusing.current = false;
+    }
   }
   function manual() {
     request.current?.abort();
@@ -103,7 +124,10 @@ export default function VinScanner({ onApply }) {
           }} onChange={select}/>
         </label>
       </div>
-      {live ? <p className="text-xs text-slate-500 dark:text-slate-400 text-center">画面仅在本机识别，退出即关闭摄像头</p> : <>
+      {live ? <div className="flex items-center justify-between gap-3 text-xs">
+        <p className="text-slate-500 dark:text-slate-400" aria-live="polite">{focusFeedback || '画面模糊时，稍微拉远手机再保持稳定。'}</p>
+        {refocus && <button type="button" className="shrink-0 rounded-lg px-3 py-2 bg-blue-50 text-blue-700 font-semibold" onClick={focusCamera}>重新对焦</button>}
+      </div> : <>
         <input aria-label="核对 VIN" value={vin} onChange={e => { manual(); edit(e.target.value.toUpperCase().replace(/\s/g, '')); }}
           className="w-full border rounded-xl p-3 font-mono text-lg tracking-wide bg-transparent" placeholder="核对或输入 17 位 VIN"/>
         <button disabled={!valid} className="w-full bg-blue-600 text-white py-3 rounded-xl font-bold disabled:opacity-40" onClick={() => { onApply(vin); close(); }}>确认填入 VIN</button>
