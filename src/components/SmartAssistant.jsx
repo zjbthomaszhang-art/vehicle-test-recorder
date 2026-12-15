@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Mic, Camera, Inbox, Square } from 'lucide-react';
-import { useSpeech } from '../hooks/useSpeech.js';
-import { GuideButton } from './CommandGuide.jsx';
+import { Inbox, Square } from 'lucide-react';
 import AssistantSheet, { MediaPreview } from './AssistantSheet.jsx';
 import { beijing, uuid } from '../utils/assistant.js';
 import { imageCanvas } from '../utils/scanVin.js';
@@ -59,7 +57,7 @@ export function Timeline({ timing }) {
   </div>;
 }
 
-export default function SmartAssistant({ activeCase, currentData, vin, sessionId, clientSessionId, mark, next, save, autoSave, setToast, paused }) {
+export default function SmartAssistant({ activeCase, currentData, vin, sessionId, clientSessionId, mark, next, save, autoSave, setToast, paused, speech, voiceHandler }) {
   const [items, list] = useState([]);
   const [inbox, showInbox] = useState(false);
   const [draft, setDraft] = useState(null);
@@ -73,8 +71,7 @@ export default function SmartAssistant({ activeCase, currentData, vin, sessionId
   const timer = useRef(null);
   const locked = useRef(false);
   const finishing = useRef(false);
-  const speech = useSpeech(control, notify);
-  const stopListening = speech.stop;
+  const voiceEnabled = useRef(false);
 
   useEffect(() => {
     const refresh = () => listCaptures().then(rows => list(rows.sort((a,b) => b.mark - a.mark)))
@@ -89,8 +86,9 @@ export default function SmartAssistant({ activeCase, currentData, vin, sessionId
   }, []);
 
   useEffect(() => {
-    if (paused || inbox) stopListening();
-  }, [paused, inbox, stopListening]);
+    voiceHandler.current = control;
+    return () => { voiceHandler.current = null; };
+  });
 
   // Preserve completed attachments and edited text even if the tab is later closed.
   useEffect(() => {
@@ -150,7 +148,7 @@ export default function SmartAssistant({ activeCase, currentData, vin, sessionId
       recorder.current = { rec, stream, done };
       setRecording(true);
       tick(0);
-      notify(speech.listening ? '请口述现象，然后单独说“结束记录”。' : '正在录音。开启语音可尝试同步转写，或结束后手动填写。');
+      notify(speech.listening && voiceEnabled.current ? '请口述现象，然后单独说“结束记录”。' : '正在录音。说“开启语音模式”可尝试同步转写，也可手动填写。');
       timer.current = setInterval(() => {
         const seconds = Math.floor((Date.now() - at) / 1000);
         tick(seconds);
@@ -186,7 +184,6 @@ export default function SmartAssistant({ activeCase, currentData, vin, sessionId
     if (locked.current || finishing.current || !latest.current) return;
     finishing.current = true;
     setSaving(true);
-    speech.stop();
     try {
       await stopRecording();
       await saveCapture({ ...latest.current, pending });
@@ -198,18 +195,24 @@ export default function SmartAssistant({ activeCase, currentData, vin, sessionId
     finally { setSaving(false); finishing.current = false; }
   }
   function control(command, text) {
-    if (paused || finishing.current) return;
     const name = command?.[0];
+    if (name === '开启语音模式' || name === '关闭语音模式') {
+      voiceEnabled.current = name === '开启语音模式';
+      const message = voiceEnabled.current ? '语音模式已开启' : '语音模式已关闭';
+      if (latest.current) notify(message);
+      else setToast({ message, type: 'success' });
+      return;
+    }
+    if (!voiceEnabled.current || paused || inbox || finishing.current) return;
     if (!name) {
       if (latest.current && recorder.current) update({ description: (latest.current.description + text).slice(0,4000) });
-      else notify('未匹配指令，请查看指令指南。');
       return;
     }
     if (locked.current) return notify('设备忙，请稍后重复指令。');
     if (name === '拍照' || (name === '补充证据' && latest.current)) return photo();
     if (latest.current) {
       if (name === '取消记录') return finish(false);
-      if (name === '结束记录') { stopRecording(); speech.stop(); notify('请核对文字和附件，确认后提交。'); return; }
+      if (name === '结束记录') { stopRecording(); notify('请核对文字和附件，确认后提交。'); return; }
       return notify('请先结束并保存当前记录。');
     }
     if (name === '记录问题') return record();
@@ -217,27 +220,17 @@ export default function SmartAssistant({ activeCase, currentData, vin, sessionId
     if (name === '保存测试') return save();
     const type = { '开始测试': 'start', '车辆执行': 'car', 'App反馈': 'app' }[name];
     if (!type || (type === 'car' && (activeCase.type !== 'timing' || activeCase.hideCarExec)) ||
-      (type === 'app' && !['timing','query'].includes(activeCase.type))) return notify('此指令不适用于当前状态。');
+      (type === 'app' && !['timing','query'].includes(activeCase.type))) {
+      setToast({ message: '当前用例没有这个时间节点', type: 'info' });
+      return;
+    }
     mark(type);
-    notify('已标记 · ' + name);
   }
 
-  const mic = <button disabled={saving} onClick={speech.listening ? speech.stop : speech.start}
-    className={'flex items-center justify-center gap-1 rounded-xl px-3 py-2 font-bold ' + (speech.listening ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700')}>
-    <Mic size={15}/>{speech.listening ? '关闭语音' : '开启语音'}
-  </button>;
-  return <div className="mx-5 mt-2 px-3 py-2 bg-blue-50 dark:bg-blue-950/50 rounded-2xl text-xs shrink-0">
-    <div className="flex items-center justify-between">
-      <b className="text-blue-700 dark:text-blue-200">智能测试助手</b>
-      <GuideButton onOpen={speech.stop}/>
-      <button className="flex items-center gap-1 py-1" onClick={() => showInbox(true)}><Inbox size={15}/>本机记录 {items.length}</button>
-    </div>
-    <div className="flex gap-2 mt-1">
-      {mic}
-      <button className="flex-1 rounded-xl bg-blue-600 text-white font-bold" onClick={record}>记录问题</button>
-      <button className="px-2 text-blue-600 dark:text-blue-200" aria-label="拍照取证" onClick={() => photo()}><Camera size={19}/></button>
-    </div>
-    <p role="status" className="mt-1.5 text-[11px] text-slate-600 dark:text-slate-300">{message || '开启语音后，浏览器可能联网识别语音。'}</p>
+  return <>
+    <button className="whitespace-nowrap rounded-lg bg-blue-600 px-2.5 py-2 text-xs font-bold text-white" onClick={record}>记录问题</button>
+    <button className="flex items-center gap-1 whitespace-nowrap rounded-lg bg-slate-100 px-2.5 py-2 text-xs font-semibold dark:bg-slate-800"
+      onClick={() => showInbox(true)}><Inbox size={14}/>本机记录 {items.length}</button>
     {inbox && <AssistantSheet title="本机记录" close={() => showInbox(false)}>
       <p>仅确认过的记录会自动上传。草稿保留在此浏览器。</p>
       {items.length === 0 && <p>暂无草稿或待同步记录。</p>}
@@ -257,7 +250,6 @@ export default function SmartAssistant({ activeCase, currentData, vin, sessionId
       <div><b>{draft.title}</b><p className="text-xs">{draft.vin}</p></div>
       <Timeline timing={draft}/>
       <div className="flex items-center justify-between gap-2 text-xs">
-        {mic}
         {recording ? <button className="flex gap-1 items-center rounded-xl p-2 bg-red-100 text-red-700" onClick={stopRecording}>
           <Square size={14}/>结束记录 · {elapsed}s / 120s</button> :
           !draft.files.some(f => f.kind === 'audio') && <button disabled={busy || saving} className={secondary} onClick={record}>开始录音</button>}
@@ -282,5 +274,5 @@ export default function SmartAssistant({ activeCase, currentData, vin, sessionId
         <button disabled={busy || saving || recording || !draft.description.trim()} className={primary + ' flex-1'} onClick={() => finish(true)}>确认提交缺陷</button>
       </div>
     </AssistantSheet>}
-  </div>;
+  </>;
 }

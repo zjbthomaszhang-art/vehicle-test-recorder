@@ -19,7 +19,7 @@ export default function TestView({
   handleAddMedia, convertToBug, deleteBug, updateBug,
   nextCase, finishTest, prevCase, saveTemporarily,
   setConfirmDialog, setView, resetAllFields,
-  setToast, isOnline, pendingSyncCount,
+  setToast, isOnline, pendingSyncCount, speech, voiceHandler,
 }) {
   const activeCase = (cases && cases[currentCaseIndex]) || (cases && cases[0]) || {};
   const currentData = (caseResults && caseResults[currentCaseIndex]) || (caseResults && caseResults[0]) || { startTime: null, carExecTime: null, appFeedbackTime: null, result: '', notes: '', media: [] };
@@ -226,10 +226,6 @@ export default function TestView({
         </div>
       </div>
 
-      <SmartAssistant {...{ activeCase, currentData, sessionId, clientSessionId, vin, autoSave, setToast }}
-        paused={isMenuOpen || showBugList || !!lightbox}
-        mark={handleTimeClick} next={handleNextClick} save={saveTemporarily} />
-
       <main 
         className="flex-1 px-[24px] pt-[24px] flex flex-col overflow-y-auto custom-scrollbar pb-[40px]"
         style={{ touchAction: 'pan-y' }}
@@ -376,9 +372,14 @@ export default function TestView({
             <FileText size={14} className="text-slate-500 dark:text-[#cbd5e1]" />
             <span className="text-[10px] font-[800] text-slate-500 dark:text-[#cbd5e1]">备注详情</span>
           </div>
-          <button onClick={() => handleAddMedia()} className="w-[24px] h-[24px] rounded-[6px] border border-slate-200 dark:border-[#334155] flex items-center justify-center active:scale-90 transition-all hover:bg-slate-100 dark:hover:bg-white dark:bg-[#1e293b] shadow-sm dark:shadow-none shrink-0">
-            <Camera size={14} className="text-[#64748b]" />
-          </button>
+          <div className="flex items-center gap-2">
+            <SmartAssistant {...{ activeCase, currentData, sessionId, clientSessionId, vin, autoSave, setToast, speech, voiceHandler }}
+              paused={isMenuOpen || showBugList || !!lightbox}
+              mark={handleTimeClick} next={handleNextClick} save={saveTemporarily} />
+            <button aria-label="添加备注照片" onClick={() => handleAddMedia()} className="w-[24px] h-[24px] rounded-[6px] border border-slate-200 dark:border-[#334155] flex items-center justify-center active:scale-90 transition-all hover:bg-slate-100 dark:hover:bg-white dark:bg-[#1e293b] shadow-sm dark:shadow-none shrink-0">
+              <Camera size={14} className="text-[#64748b]" />
+            </button>
+          </div>
         </div>
 
         {/* Media Block (If any) */}
@@ -481,6 +482,8 @@ export default function TestView({
             </div>
 
             {/* 缺陷中心 button */}
+            {!speech.listening && <button className="mx-4 mt-2 px-3 py-2 rounded-xl bg-blue-50 text-blue-700 text-sm font-semibold"
+              onClick={() => { speech.start(); setIsMenuOpen(false); }}>启用麦克风监听</button>}
             <div className="px-[16px] pt-[12px] shrink-0">
               <button
                 onClick={() => { setShowBugList(true); setIsMenuOpen(false); }}

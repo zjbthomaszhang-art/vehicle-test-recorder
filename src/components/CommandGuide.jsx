@@ -21,7 +21,7 @@ function Guide({ close }) {
       </div>
       <p className="mt-2 text-blue-700 dark:text-blue-200" role="status">{message}</p>
     </div>
-    <p className="text-xs leading-5">练习不会执行操作或保存录音。正式测试时，先开启语音，逐句说出指令并等待反馈。浏览器可能联网处理语音，请确认允许后使用。</p>
+    <p className="text-xs leading-5">练习不会执行操作或保存录音。进入测试后允许麦克风，再说「开启语音模式」。说「关闭语音模式」后，页面继续等待唤醒词。浏览器可能联网处理监听期间的语音。</p>
     <p className="text-xs font-medium">示例 记录问题 → 车机黑屏三秒 → 拍照 → 结束记录</p>
     {commands.map(([name, action, group], i) => <React.Fragment key={name}>
       {group && <h3 className="font-bold text-xs text-slate-500 dark:text-slate-300 pt-1">{group}</h3>}

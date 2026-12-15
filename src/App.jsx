@@ -3,6 +3,7 @@ import { INITIAL_CASES, API_BASE } from './constants.js';
 import { FIELD_LABELS } from './constants/labels.js';
 import { createEmptyResult } from './utils/formatters.js';
 import { uuid } from './utils/assistant.js';
+import { useSpeech } from './hooks/useSpeech.js';
 import { syncCaptures } from './utils/captureQueue.js';
 import { syncManager } from './utils/syncManager.js';
 import { uploadPhoto } from './utils/photoUpload.js';
@@ -131,6 +132,16 @@ export default function NDLBRecorder() {
   // --- UI Overlay State ---
   const [confirmDialog, setConfirmDialog] = useState(null);
   const [toast, setToast] = useState(null);
+  const voiceHandler = useRef(null);
+  const speech = useSpeech(
+    (command, text) => voiceHandler.current?.(command, text),
+    message => setToast({ message, type: 'info' }),
+    { keepAlive: true }
+  );
+  const stopVoice = speech.stop;
+  useEffect(() => {
+    if (view === 'test') return stopVoice;
+  }, [view, stopVoice]);
   const [editingSession, setEditingSession] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -328,6 +339,7 @@ export default function NDLBRecorder() {
 
   // Continue an existing session from HistoryView — restores all fields + test results from DB
   const handleContinueSession = async (sess) => {
+    speech.start();
     if (!sess || !sess.id) return;
     setToast({ message: '正在加载测试会话数据...', type: 'info' });
     setIsSaving(true);
@@ -426,6 +438,7 @@ export default function NDLBRecorder() {
       setView('test');
     } catch (err) {
       console.error('handleContinueSession error:', err);
+      stopVoice();
       setToast({ message: '加载测试会话失败: ' + err.message, type: 'error' });
     } finally {
       setIsSaving(false);
@@ -792,6 +805,7 @@ export default function NDLBRecorder() {
 
   // --- Route to correct view ---
   const commonTestProps = {
+    speech, voiceHandler,
     sessionId: currentSessionId, clientSessionId: clientSession.current,
     cases: (testCases && testCases.length > 0) ? testCases : (activeMasterCases.length > 0 ? activeMasterCases : INITIAL_CASES), caseResults, bugs,
     currentCaseIndex, setCurrentCaseIndex,
@@ -1004,6 +1018,7 @@ export default function NDLBRecorder() {
               }
               // Apply tester's custom case order before entering test
               // Note: session_cases snapshot will be created & returned when saveSession fires
+              speech.start();
               const ordered = await applyTesterOrder(tester, activeMasterCases);
               clientSession.current = uuid();
               sessionIdRef.current = null;

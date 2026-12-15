@@ -84,7 +84,7 @@ test('multiple QR codes from a photographed screen are filtered by payload', asy
 });
 
 test('practice and execution share exact command matches', () => {
-  assert.equal(commands.length, 10);
+  assert.equal(commands.length, 12);
   for (const c of commands) assert.equal(parseCommand(c[0]), c);
   assert.equal(parseCommand(' APP 反馈。')[0], 'App反馈');
   assert.equal(parseCommand('点击下一项时没有反应'), undefined);
