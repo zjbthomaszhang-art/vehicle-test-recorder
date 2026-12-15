@@ -153,7 +153,8 @@ export default function DashboardView({ API_BASE, cases, bugs, historySessions, 
             const execCount = parseInt(session.case_count) || 0;
             const passCount = parseInt(session.pass_count) || 0;
             const passFailCount = parseInt(session.pass_fail_count) || 0;
-            const totalCases = cases ? cases.length : 0;
+            const activeMasterCount = Array.isArray(cases) ? cases.filter(c => c.is_active !== 0).length : 0;
+            const totalCases = parseInt(session.session_case_count) || activeMasterCount;
             const passRate = passFailCount > 0 ? ((passCount / passFailCount) * 100).toFixed(0) : 0;
             const sessionBugs = Array.isArray(bugs) ? bugs.filter(b => String(b.session_id) === String(session.id)) : [];
             const bugCount = sessionBugs.length;

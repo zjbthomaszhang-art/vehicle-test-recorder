@@ -182,7 +182,9 @@ export default function HistoryView({
              const execCount = parseInt(sess.case_count) || 0;
              const passCount = parseInt(sess.pass_count) || 0;
              const passFailCount = parseInt(sess.pass_fail_count) || 0;
-             const execRate = totalCases > 0 ? ((execCount / totalCases) * 100).toFixed(0) : 0;
+             const naCount = sess.na_count !== undefined ? (parseInt(sess.na_count) || 0) : Math.max(0, execCount - passFailCount);
+             const sessionTotalCases = parseInt(sess.session_case_count) || totalCases || 0;
+             const execRate = sessionTotalCases > 0 ? ((execCount / sessionTotalCases) * 100).toFixed(0) : 0;
              const passRate = passFailCount > 0 ? ((passCount / passFailCount) * 100).toFixed(0) : 0;
 
              return (
@@ -230,12 +232,12 @@ export default function HistoryView({
                      <div className="flex items-center min-w-0 flex-1 pr-2">
                         {isMobile ? (
                           <div className="flex flex-col text-[12px] text-[#64748b] font-medium leading-snug">
-                             <span>已执行 <span className="font-[900] text-slate-900 dark:text-white">{execCount}</span> 条用例</span>
+                             <span>已执行 <span className="font-[900] text-slate-900 dark:text-white">{execCount}</span> 条用例 ({passCount}/{passFailCount}，不适用 {naCount})</span>
                              <span>完成进度 <span className="font-[900] text-slate-900 dark:text-white">{execRate}%</span></span>
                           </div>
                         ) : (
                           <span className="text-[13px] text-[#64748b] font-medium">
-                             已执行 <span className="font-[900] text-slate-900 dark:text-white">{execCount}</span> 条用例 完成进度 <span className="font-[900] text-slate-900 dark:text-white">{execRate}%</span>
+                             已执行 <span className="font-[900] text-slate-900 dark:text-white">{execCount}</span> 条用例 ({passCount}/{passFailCount}，不适用 {naCount})&nbsp;&nbsp;完成进度 <span className="font-[900] text-slate-900 dark:text-white">{execRate}%</span>
                           </span>
                         )}
                      </div>

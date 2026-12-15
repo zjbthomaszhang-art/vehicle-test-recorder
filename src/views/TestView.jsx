@@ -15,7 +15,7 @@ export default function TestView({
   vehicleModel, modelYear, vin,
   updateCurrentResult, handleTimeClick,
   handleAddMedia, convertToBug, deleteBug, updateBug,
-  nextCase, prevCase, saveTemporarily,
+  nextCase, finishTest, prevCase, saveTemporarily,
   setConfirmDialog, setView, resetAllFields,
   setToast, isOnline, pendingSyncCount,
 }) {
@@ -25,6 +25,19 @@ export default function TestView({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showBugList, setShowBugList] = useState(false);
   const [lightbox, setLightbox] = useState(null);
+  const [isMobile, setIsMobile] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 768;
+  });
+
+  useEffect(() => {
+    const handleResize = () => {
+      const mobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+      setIsMobile(mobileUA || window.innerWidth < 768);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
   
   const allCategories = React.useMemo(() => {
     const cats = new Set();
@@ -130,6 +143,27 @@ export default function TestView({
     }
 
     if (validateTimeFields()) {
+      nextCase();
+    }
+  };
+
+  const handleFinishClick = () => {
+    if (currentData.result === 'Pass' || currentData.result === 'Fail') {
+      if (requiresScreenshot(activeCase)) {
+        if (!currentData.media || currentData.media.length === 0) {
+          setToast({ message: '此测试案例必须上传截图', type: 'error' });
+          return;
+        }
+      }
+    }
+
+    if (currentData.result && !validateTimeFields()) {
+      return;
+    }
+
+    if (typeof finishTest === 'function') {
+      finishTest();
+    } else {
       nextCase();
     }
   };
@@ -388,21 +422,38 @@ export default function TestView({
             <span className="text-[11px] font-[800] text-[#ef4444] whitespace-nowrap leading-none">提报问题</span>
           </button>
 
-          <button onClick={prevCase} className="flex flex-col items-center justify-center w-[72px] gap-[6px] transition-all">
+          <button onClick={prevCase} className="flex flex-col items-center justify-center w-[64px] gap-[6px] transition-all">
             <ChevronLeft size={24} className="text-[#64748b]" />
             <span className="text-[11px] font-[800] text-[#64748b] whitespace-nowrap leading-none">上一个</span>
           </button>
           
-          {currentCaseIndex === cases.length - 1 ? (
-            <button onClick={handleNextClick} className="flex flex-col items-center justify-center w-[64px] gap-[6px] transition-all">
-              <CheckCircle2 size={24} className="text-[#10b981]" />
-              <span className="text-[11px] font-[800] text-[#10b981] whitespace-nowrap leading-none">完成</span>
-            </button>
+          {isMobile ? (
+            currentCaseIndex === cases.length - 1 ? (
+              <button onClick={handleFinishClick} className="flex flex-col items-center justify-center w-[64px] gap-[6px] transition-all">
+                <CheckCircle2 size={24} className="text-[#10b981]" />
+                <span className="text-[11px] font-[800] text-[#10b981] whitespace-nowrap leading-none">完成</span>
+              </button>
+            ) : (
+              <button onClick={handleNextClick} className="flex flex-col items-center justify-center w-[64px] gap-[6px] transition-all">
+                <ChevronRight size={24} className="text-[#2563eb]" />
+                <span className="text-[11px] font-[800] text-[#2563eb] whitespace-nowrap leading-none">下一个</span>
+              </button>
+            )
           ) : (
-            <button onClick={handleNextClick} className="flex flex-col items-center justify-center w-[64px] gap-[6px] transition-all">
-              <ChevronRight size={24} className="text-[#2563eb]" />
-              <span className="text-[11px] font-[800] text-[#2563eb] whitespace-nowrap leading-none">下一个</span>
-            </button>
+            <>
+              <button
+                onClick={handleNextClick}
+                disabled={currentCaseIndex === cases.length - 1}
+                className={`flex flex-col items-center justify-center w-[64px] gap-[6px] transition-all ${currentCaseIndex === cases.length - 1 ? 'opacity-40 cursor-not-allowed' : ''}`}
+              >
+                <ChevronRight size={24} className="text-[#2563eb]" />
+                <span className="text-[11px] font-[800] text-[#2563eb] whitespace-nowrap leading-none">下一个</span>
+              </button>
+              <button onClick={handleFinishClick} className="flex flex-col items-center justify-center w-[64px] gap-[6px] transition-all">
+                <CheckCircle2 size={24} className="text-[#10b981]" />
+                <span className="text-[11px] font-[800] text-[#10b981] whitespace-nowrap leading-none">完成</span>
+              </button>
+            </>
           )}
         </div>
       </footer>
@@ -627,8 +678,8 @@ export default function TestView({
                       {/* d1Mid: link icon #64748b + case ref */}
                       <div className="flex items-center gap-[8px]">
                         <Link size={16} className="text-[#64748b] shrink-0" />
-                        <span className="text-[12px] font-[600] text-slate-500 dark:text-[#cbd5e1]">
-                          关联用例：Case {targetIndex !== -1 ? (targetIndex + 1) : bug.case_id} - {linkedCase?.function || bug.function || '未知'}
+                        <span className="text-[12px] font-[600] text-slate-500 dark:text-[#cbd5e1] break-words">
+                          关联用例：{[linkedCase?.category || bug.category, linkedCase?.function_category || linkedCase?.functionCategory || bug.function_category, linkedCase?.function || bug.function, linkedCase?.expected || linkedCase?.content || bug.expected].filter(Boolean).join('-') || '未知'}
                         </span>
                       </div>
                       {/* txt: description */}

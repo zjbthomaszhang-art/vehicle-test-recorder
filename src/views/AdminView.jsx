@@ -59,26 +59,27 @@ export default function AdminView({ cases, setCases, setView, setToast, API_BASE
       .catch(() => {});
   }, [showOrderPanel, API_BASE]);
 
-  // Load a tester's saved order
+  // Load a tester's saved order (only active cases)
   const loadTesterOrder = useCallback(async (name) => {
+    const activeCases = cases.filter(c => c.is_active !== 0);
     const defaultSort = (a, b) => Number(a.sort_order) - Number(b.sort_order) || Number(a.id) - Number(b.id);
-    if (!name) { setOrderList([...cases].sort(defaultSort)); return; }
+    if (!name) { setOrderList([...activeCases].sort(defaultSort)); return; }
     setOrderLoading(true);
     try {
       const res = await fetch(`${API_BASE}/case-orders/${encodeURIComponent(name)}`);
       const data = await res.json();
       const ids = data.case_ids || [];
       if (ids.length > 0) {
-        const idMap = new Map(cases.map(c => [String(c.id), c]));
+        const idMap = new Map(activeCases.map(c => [String(c.id), c]));
         const ordered = ids.map(id => idMap.get(String(id))).filter(Boolean);
         const listed = new Set(ids.map(String));
-        const remaining = cases.filter(c => !listed.has(String(c.id))).sort(defaultSort);
+        const remaining = activeCases.filter(c => !listed.has(String(c.id))).sort(defaultSort);
         setOrderList([...ordered, ...remaining]);
       } else {
-        setOrderList([...cases].sort(defaultSort));
+        setOrderList([...activeCases].sort(defaultSort));
       }
       setSelectedOrderIds([]);
-    } catch { setOrderList([...cases].sort(defaultSort)); setSelectedOrderIds([]); }
+    } catch { setOrderList([...activeCases].sort(defaultSort)); setSelectedOrderIds([]); }
     finally { setOrderLoading(false); }
   }, [cases, API_BASE]);
 
@@ -349,8 +350,9 @@ export default function AdminView({ cases, setCases, setView, setToast, API_BASE
           }).then(freshCases => {
              import('../utils/caseNumbering.js').then(({ assignHierarchicalNumbers }) => {
                const sorted = [...freshCases].sort((a, b) => Number(a.sort_order) - Number(b.sort_order) || Number(a.id) - Number(b.id));
-               const numbered = assignHierarchicalNumbers(sorted);
-               setCases(numbered);
+               const activeNumbered = assignHierarchicalNumbers(sorted.filter(c => c.is_active !== 0));
+               const inactiveNumbered = assignHierarchicalNumbers(sorted.filter(c => c.is_active === 0));
+               setCases([...activeNumbered, ...inactiveNumbered]);
              });
              if (typeof setToast === 'function') setToast({ message: `成功导入 ${mappedCases.length} 条记录`, type: 'success' });
           }).catch((err) => {

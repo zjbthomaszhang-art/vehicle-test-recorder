@@ -171,8 +171,8 @@ export default function ReportView({
             stats.failedCases.map((c, idx) => (
               <div key={c.id || idx} className="bg-white dark:bg-[#1e293b] shadow-sm dark:shadow-none border border-slate-200 dark:border-[#334155] rounded-[14px] px-[14px] py-[12px] flex flex-col gap-[6px]">
                 <div className="flex justify-between items-center gap-[8px]">
-                  <span className="text-[12px] font-[700] text-[#ef4444] truncate">
-                    Case {c.case_number || c.id} · {c.function_category || c.functionCategory} // {c.function}
+                  <span className="text-[12px] font-[700] text-[#ef4444] break-words">
+                    {[c.category, c.function_category || c.functionCategory, c.function, c.expected || c.content].filter(Boolean).join('-')}
                   </span>
                   <span className="text-[10px] font-[900] text-[#ef4444] shrink-0 bg-[#ef4444]/15 px-[8px] py-[2px] rounded-full">FAIL</span>
                 </div>
@@ -268,8 +268,8 @@ export default function ReportView({
                     </div>
                     <div className="flex items-center gap-[8px]">
                       <Link size={16} className="text-[#64748b] shrink-0" />
-                      <span className="text-[12px] font-[600] text-slate-500 dark:text-[#cbd5e1]">
-                        关联用例：Case {targetIndex !== -1 ? (targetIndex + 1) : bug.case_id} - {linkedCase?.function || bug.function || '未知'}
+                      <span className="text-[12px] font-[600] text-slate-500 dark:text-[#cbd5e1] break-words">
+                        关联用例：{[linkedCase?.category || bug.category, linkedCase?.function_category || linkedCase?.functionCategory || bug.function_category, linkedCase?.function || bug.function, linkedCase?.expected || linkedCase?.content || bug.expected].filter(Boolean).join('-') || '未知'}
                       </span>
                     </div>
                     <span className="text-[14px] font-[600] text-slate-700 dark:text-[#cbd5e1] break-words leading-relaxed">
