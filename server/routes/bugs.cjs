@@ -9,6 +9,7 @@ router.get('/', async (req, res) => {
     const { session_id, case_id } = req.query;
     let query = `
         SELECT b.*, 
+               COALESCE(sc.category, c.category) as category,
                COALESCE(sc.function_category, c.function_category, sc.category, c.category) as function_category,
                COALESCE(sc.\`function\`, c.\`function\`) as \`function\`,
                COALESCE(sc.expected, c.expected) as expected,

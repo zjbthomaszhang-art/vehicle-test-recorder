@@ -171,13 +171,20 @@ router.get('/', async (req, res) => {
             ts.id, ts.vehicle_model, ts.model_year, ts.vin, ts.production_stage, ts.test_env, ts.address, ts.architecture, 
             ts.ivi_module, ts.comm_module, ts.env_photo, ts.tester, ts.mileage, ts.remarks, ts.timestamp,
             ts.ios_version, ts.android_version,
+            COALESCE(MAX(sc_cnt.session_case_count), 0) as session_case_count,
             COUNT(tr.id) as total_count,
             SUM(CASE WHEN tr.result IN ('Pass', 'Fail', 'N/A') THEN 1 ELSE 0 END) as case_count,
             SUM(CASE WHEN tr.result = 'Pass' THEN 1 ELSE 0 END) as pass_count,
             SUM(CASE WHEN tr.result = 'Fail' THEN 1 ELSE 0 END) as fail_count,
+            SUM(CASE WHEN tr.result = 'N/A' THEN 1 ELSE 0 END) as na_count,
             SUM(CASE WHEN tr.result IN ('Pass', 'Fail') THEN 1 ELSE 0 END) as pass_fail_count
         FROM test_sessions ts
         LEFT JOIN test_results tr ON ts.id = tr.session_id
+        LEFT JOIN (
+            SELECT session_id, COUNT(*) as session_case_count
+            FROM session_cases
+            GROUP BY session_id
+        ) sc_cnt ON ts.id = sc_cnt.session_id
         WHERE ts.is_deleted = 0
     `;
     const params = [];
@@ -253,6 +260,7 @@ router.get('/:id', async (req, res) => {
 
         const [bugs] = await db.query(`
             SELECT b.*, 
+                   COALESCE(sc.category, c.category) as category,
                    COALESCE(sc.function_category, c.function_category, sc.category, c.category) as function_category,
                    COALESCE(sc.\`function\`, c.\`function\`) as \`function\`,
                    COALESCE(sc.expected, c.expected) as expected
@@ -316,7 +324,21 @@ router.put('/:id', async (req, res) => {
         const vComm = vehicle && vehicle.commModule !== undefined ? vehicle.commModule : existing.comm_module;
         let vEnvPhoto = existing.env_photo;
         if (vehicle && Array.isArray(vehicle.envPhotos)) {
-            vEnvPhoto = JSON.stringify(vehicle.envPhotos);
+            if (Array.isArray(results)) {
+                // Auto-save from the test page (or offline queue replay): its envPhotos may be a stale
+                // in-memory copy (other device / edit page added photos meanwhile). Merge instead of
+                // replacing so photos are never silently dropped. Explicit removal is done via the
+                // edit page, which sends results = null and therefore replaces the list.
+                let existingArr = [];
+                try {
+                    const p = existing.env_photo ? JSON.parse(existing.env_photo) : [];
+                    existingArr = Array.isArray(p) ? p : [existing.env_photo];
+                } catch { existingArr = existing.env_photo ? [existing.env_photo] : []; }
+                const merged = [...existingArr, ...vehicle.envPhotos.filter(u => u && !existingArr.includes(u))];
+                vEnvPhoto = merged.length > 0 ? JSON.stringify(merged) : existing.env_photo;
+            } else {
+                vEnvPhoto = JSON.stringify(vehicle.envPhotos);
+            }
         } else if (vehicle && vehicle.envPhoto !== undefined && vehicle.envPhoto !== null) {
             vEnvPhoto = vehicle.envPhoto;
         }

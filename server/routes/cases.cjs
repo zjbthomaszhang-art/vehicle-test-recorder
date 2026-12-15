@@ -95,9 +95,10 @@ router.post('/bulk', async (req, res) => {
             let targetId;
 
             if (existingByText) {
-                // Exact match found! Reuse the existing ID to inherit test results.
+                // Exact match found! Reuse the existing ID to inherit test results,
+                // and ensure cases present in the newly imported Excel are active by default.
                 targetId = existingByText.id;
-                isActive = c.is_active !== undefined ? c.is_active : existingByText.is_active;
+                isActive = c.is_active !== undefined ? c.is_active : 1;
             } else {
                 // No match found. This is a NEW case. Generate a new internal ID.
                 maxId++;
