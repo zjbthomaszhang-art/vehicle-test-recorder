@@ -45,7 +45,7 @@ export const commands = [
 ];
 
 export function parseCommand(text) {
-  const clean = text.toLowerCase().replace(/[\s，。,.！!?？、]/g, '').replace(/^应用反馈$/, 'app反馈');
+  const clean = text.toLowerCase().replace(/[\s，。,.！!?？、]/g, '').replace(/^(应用|手机)反馈$/, 'app反馈');
   return commands.find(([phrase]) => phrase.toLowerCase() === clean);
 }
 

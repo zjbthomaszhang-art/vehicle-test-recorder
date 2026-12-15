@@ -240,13 +240,13 @@ export default function TestView({
               style={{ height, animationDelay: `${-index * 83}ms` }}/>
           ))}
         </div>
-        <button type="button" aria-pressed={voiceActive}
+        <button type="button" aria-pressed={voiceActive} disabled={speech.loading}
           className="flex min-h-8 items-center justify-center justify-self-end gap-1 whitespace-nowrap rounded-xl px-2 text-xs font-bold bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200"
           onClick={() => {
             if (!voiceActive) speech.start();
             changeVoiceMode(!voiceActive);
           }}>
-          <Mic size={14} aria-hidden="true"/>{voiceActive ? '关闭语音' : '开启语音'}
+          <Mic size={14} aria-hidden="true"/>{speech.loading ? '语音准备中' : voiceActive ? '关闭语音' : '开启语音'}
         </button>
       </div>
 
